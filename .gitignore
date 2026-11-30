@@ -1,0 +1,19 @@
+# Binaries
+/transcribe
+/speak
+
+# Never commit credentials
+.env
+.env.*
+!.env.example
+
+# Editor and OS noise
+.DS_Store
+*.swp
+
+# Go build cache
+*.test
+*.out
+
+# Local scratch
+/tmp/
