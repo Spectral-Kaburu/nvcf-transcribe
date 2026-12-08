@@ -70,9 +70,10 @@ func printHelp() {
 		{"--prompt-text", "<string>", "Transcript of the zero-shot prompt"},
 	})
 
-	printSection("OUTPUT", [][3]string{
+printSection("OUTPUT", [][3]string{
 		{"-o, --output", "<path>", "Save audio to this path (default: not saved)"},
 		{"--play / --no-play", "", "Play the audio (default: on)"},
+		{"-s, --playback-speed, --rate", "<0.5-2.0>", "Playback speed multiplier (ffplay/cvlc only; default: 1.0)"},
 		{"--player", "<name>", "Force a player: paplay, pw-play, ffplay, cvlc, aplay, play"},
 		{"--duck / --no-duck", "", "Lower other apps' audio while playing (default: on)"},
 		{"--duck-level", "<percent>", "How much other apps are ducked to (default: " + strconv.Itoa(audio.DefDuckPercent) + ")"},
