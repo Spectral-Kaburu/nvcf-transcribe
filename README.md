@@ -44,11 +44,13 @@ transcribe ~/notes/*.wav --quiet        # transcripts only, pipeline-friendly
 
 ## Output
 
-Default is one bordered panel per file with the final transcript, then a timing
-line on stderr. Long audio is recognized as several passages: each `SpeechRecognitionResult`
-the endpoint returns becomes one panel, in order.
+Default is one bordered panel per passage with its transcript and a raw,
+four-decimal `Confidence:` line, then a timing line on stderr. Long audio is
+recognized as several passages: each `SpeechRecognitionResult` the endpoint
+returns becomes one panel and confidence line, in order.
 
-- `--word-time-offsets` / `--diarization` add per-word lines under each passage.
+- `--word-time-offsets` / `--diarization` add per-word lines under each passage,
+  including four-decimal word confidence.
 - `--json` emits one object per passage:
 
 ```json
@@ -58,6 +60,7 @@ the endpoint returns becomes one panel, in order.
   "passages": [
     {
       "transcript": "What is natural language processing?",
+      "confidence": 0.875,
       "channel_tag": 1,
       "audio_processed": 16
     }
@@ -65,6 +68,11 @@ the endpoint returns becomes one panel, in order.
   "transcript": "What is natural language processing?"
 }
 ```
+
+Passage `confidence` is the top alternative's raw Riva score. Its scale and
+meaning are model-dependent; it is not a percentage. Riva uses `0.0` to mean
+that confidence was not supplied, and the CLI preserves that sentinel in normal
+and JSON output.
 
 `transcript` is all passages joined. Per-passage `words` appear only when
 `--word-time-offsets` or `--diarization` is set — the endpoint returns word
