@@ -140,6 +140,7 @@ func (c *ASRClient) Recognize(ctx context.Context, req ASRRequest) (*RecognizeRe
 			ChannelTag:     r.GetChannelTag(),
 			AudioProcessed: r.GetAudioProcessed(),
 			Transcript:     alts[0].GetTranscript(),
+			Confidence:     alts[0].GetConfidence(),
 			Words:          convertWords(alts[0].GetWords()),
 		})
 	}
@@ -180,6 +181,7 @@ type Result struct {
 	ChannelTag     int32
 	AudioProcessed float32
 	Transcript     string
+	Confidence     float32
 	Words          []Word
 }
 
