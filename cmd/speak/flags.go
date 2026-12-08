@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"nvcf-transcribe/internal/audio"
 	"nvcf-transcribe/internal/config"
 )
 
@@ -42,6 +41,7 @@ type Options struct {
 	Output     string
 	Stream     bool
 	Play       bool   // play the synthesized audio (default on; --no-play disables)
+	PlaybackSpeed float64 // client-side playback speed multiplier (0.5-2.0)
 	Player     string // force a specific player instead of auto-detecting
 	Duck       bool   // lower other applications' audio while playing (default on)
 	DuckLevel  int    // percent of their current volume other apps are ducked to
@@ -87,7 +87,8 @@ func parseArgs(args []string) (*Options, error) {
 		CustomConfig:  map[string]string{},
 		Play:          true, // autoplay is the default action
 		Duck:          true, // ducking other applications is the default action
-		DuckLevel:     audio.DefDuckPercent,
+		DuckLevel:     40,
+		PlaybackSpeed: 1.0, // default: normal speed
 	}
 	o.FunctionID = config.FunctionID(config.ScopeTTS)
 	o.APIKey = config.APIKey()
@@ -294,6 +295,16 @@ func parseArgs(args []string) (*Options, error) {
 				return nil, err
 			}
 			o.Player = v
+		case "playback-speed", "rate", "s":
+			v, err := next()
+			if err != nil {
+				return nil, err
+			}
+			speed, err := strconv.ParseFloat(v, 64)
+			if err != nil || speed < 0.5 || speed > 2.0 {
+				return nil, fmt.Errorf("--%s expects a float in [0.5, 2.0], got %q", name, v)
+			}
+			o.PlaybackSpeed = speed
 		case "duck", "duck-audio":
 			if err := setBool(&o.Duck, name, hasInline, inline); err != nil {
 				return nil, err
