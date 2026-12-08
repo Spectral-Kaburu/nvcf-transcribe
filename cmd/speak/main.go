@@ -328,7 +328,7 @@ func playFetchedAudio(o *Options, pcm []byte) int {
 		}
 	}
 
-	if err := playAudio(o, tmp); err != nil {
+	if err := playAudio(o, tmp, o.PlaybackSpeed); err != nil {
 		fmt.Fprintf(os.Stderr, "speak: %v\n", err)
 		return exitError
 	}
@@ -388,12 +388,17 @@ func stageForPlayback(o *Options, pcm []byte) (string, func(), error) {
 // playAudio invokes the selected CLI player on path. It is an error when no
 // player can handle the encoding, because autoplay is the default action and
 // silently skipping it would hide the audio.
-func playAudio(o *Options, path string) error {
-	player, _, err := play.Find(o.Player, play.Encoding(o.Encoding))
+func playAudio(o *Options, path string, speed float64) error {
+	player, _, err := play.Find(o.Player, play.Encoding(o.Encoding), speed)
 	if err != nil {
 		return fmt.Errorf("cannot play %s: %w", path, err)
 	}
-	if err := play.Play(player, path); err != nil {
+	// Warn if speed adjustment requested but player doesn't support it
+	if speed != 1.0 && player.Name != "ffplay" && player.Name != "cvlc" {
+		fmt.Fprintf(os.Stderr, "speak: warning: player %q does not support playback speed; playing at normal speed\n", player.Name)
+		speed = 1.0
+	}
+	if err := play.Play(player, path, speed); err != nil {
 		return fmt.Errorf("playback failed: %w", err)
 	}
 	return nil

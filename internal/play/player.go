@@ -44,33 +44,42 @@ func (e Encoding) CanPlay(playerName string) bool {
 	return false
 }
 
-// Player describes one CLI player: the binary name, its argv template for a
-// file, and whether it can decode the encoding in use.
 type Player struct {
 	Name string
 	// argv receives the audio file path and returns the full command.
-	argv func(path string) []string
+	argv func(path string, speed float64) []string
 }
 
-// Args builds the command line for playing path.
-func (p Player) Args(path string) []string { return p.argv(path) }
+// Args builds the command line for playing path with optional speed adjustment.
+func (p Player) Args(path string, speed float64) []string { return p.argv(path, speed) }
 
 // players lists candidates in preference order. paplay and pw-play come first
 // because they are quiet on stderr and route through the user's own mixer;
 // ffplay follows as the universal fallback that reads every container.
 var players = []Player{
-	{Name: "paplay", argv: func(p string) []string { return []string{"paplay", p} }},
-	{Name: "pw-play", argv: func(p string) []string { return []string{"pw-play", p} }},
-	{Name: "ffplay", argv: func(p string) []string {
+	{Name: "paplay", argv: func(p string, speed float64) []string { return []string{"paplay", p} }},
+	{Name: "pw-play", argv: func(p string, speed float64) []string { return []string{"pw-play", p} }},
+	{Name: "ffplay", argv: func(p string, speed float64) []string {
 		// -nodisp -autoexit keeps it headless; -loglevel quiet suppresses the
 		// banner it prints on every run.
-		return []string{"ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", p}
+		// atempo filter for speed adjustment (range 0.5-100.0, we clamp to 0.5-2.0)
+		args := []string{"ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"}
+		if speed != 1.0 {
+			args = append(args, "-af", fmt.Sprintf("atempo=%g", speed))
+		}
+		args = append(args, p)
+		return args
 	}},
-	{Name: "cvlc", argv: func(p string) []string {
-		return []string{"cvlc", "--intf", "dummy", "--play-and-exit", "-q", p}
+	{Name: "cvlc", argv: func(p string, speed float64) []string {
+		args := []string{"cvlc", "--intf", "dummy", "--play-and-exit", "-q"}
+		if speed != 1.0 {
+			args = append(args, fmt.Sprintf("--rate=%g", speed))
+		}
+		args = append(args, p)
+		return args
 	}},
-	{Name: "aplay", argv: func(p string) []string { return []string{"aplay", p} }},
-	{Name: "play", argv: func(p string) []string { return []string{"play", p} }},
+	{Name: "aplay", argv: func(p string, speed float64) []string { return []string{"aplay", p} }},
+	{Name: "play", argv: func(p string, speed float64) []string { return []string{"play", p} }},
 }
 
 // ErrNoPlayer reports that no player can decode the requested encoding.
@@ -78,7 +87,8 @@ var ErrNoPlayer = errors.New("no audio player available")
 
 // Find selects the player by name, or the first installed player that handles
 // enc when name is empty. The returned error names what was tried.
-func Find(name string, enc Encoding) (Player, []string, error) {
+// When speed != 1.0, prefers players that support speed adjustment (ffplay, cvlc).
+func Find(name string, enc Encoding, speed float64) (Player, []string, error) {
 	tried := make([]string, 0, len(players))
 
 	if name != "" {
@@ -96,6 +106,28 @@ func Find(name string, enc Encoding) (Player, []string, error) {
 		return Player{}, tried, fmt.Errorf("unknown player %q (available: %s)", name, listNames())
 	}
 
+	// When speed adjustment is requested, prefer ffplay/cvlc
+	preferSpeed := speed != 1.0
+	speedCapable := map[string]bool{"ffplay": true, "cvlc": true}
+
+	if preferSpeed {
+		// First pass: look for speed-capable players
+		for _, p := range players {
+			if !speedCapable[p.Name] {
+				continue
+			}
+			if _, err := exec.LookPath(p.Name); err != nil {
+				continue
+			}
+			if !enc.CanPlay(p.Name) {
+				tried = append(tried, p.Name)
+				continue
+			}
+			return p, tried, nil
+		}
+	}
+
+	// Second pass: any player
 	for _, p := range players {
 		if _, err := exec.LookPath(p.Name); err != nil {
 			continue
@@ -119,8 +151,8 @@ var runner = func(name string, args ...string) ([]byte, error) {
 
 // Play blocks until the player exits, returning its combined output on failure
 // so the caller can surface why playback failed.
-func Play(player Player, path string) error {
-	args := player.Args(path)
+func Play(player Player, path string, speed float64) error {
+	args := player.Args(path, speed)
 	out, err := runner(args[0], args[1:]...)
 	if err != nil {
 		// Keep the first meaningful line; players write multi-line banners.

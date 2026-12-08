@@ -101,18 +101,16 @@ func parseArgs(args []string) (*Options, error) {
 			texts = append(texts, args[i+1:]...)
 			break
 		}
+		// talk.py uses "-o" for output; accept short flags by normalizing a
+		// lone "-x" to its long form before the switch below.
+		if len(a) == 2 && strings.HasPrefix(a, "-") {
+			a = "--" + a[1:]
+		}
 		if !strings.HasPrefix(a, "--") {
 			texts = append(texts, a)
 			i++
 			continue
 		}
-
-		// talk.py uses "-o" for output; accept short flags by normalizing a
-		// lone "-o" to its long form before the switch below.
-		if len(a) == 2 && strings.HasPrefix(a, "-") {
-			a = "--" + a[1:]
-		}
-
 		name := a[2:]
 		var inline string
 		hasInline := false
