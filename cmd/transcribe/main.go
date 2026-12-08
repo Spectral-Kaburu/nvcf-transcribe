@@ -311,9 +311,10 @@ func printTranscript(o *Options, t *ui.Theme, res *riva.RecognizeResult, elapsed
 	}
 	for _, r := range res.Results {
 		fmt.Println(t.Panel.Render(r.Transcript))
+		fmt.Println(t.Muted.Render(fmt.Sprintf("  Confidence: %9.4f", r.Confidence)))
 		if o.WordTimeOffsets || o.Diarization {
 			for _, w := range r.Words {
-				line := fmt.Sprintf("  %7.2fs - %7.2fs  %s", float64(w.StartTime)/1000, float64(w.EndTime)/1000, w.Word)
+				line := fmt.Sprintf("  %7.2fs - %7.2fs  %s  confidence=%.4f", float64(w.StartTime)/1000, float64(w.EndTime)/1000, w.Word, w.Confidence)
 				if o.Diarization {
 					line = fmt.Sprintf("  speaker %-2d  ", w.SpeakerTag) + strings.TrimPrefix(line, "  ")
 				}
@@ -347,6 +348,7 @@ type jsonDoc struct {
 // jsonPassage is one recognized passage.
 type jsonPassage struct {
 	Transcript string     `json:"transcript"`
+	Confidence float32    `json:"confidence"`
 	Channel    int32      `json:"channel_tag"`
 	AudioProc  float32    `json:"audio_processed"`
 	Words      []jsonWord `json:"words,omitempty"`
@@ -376,6 +378,7 @@ func printJSON(o *Options, t *ui.Theme, path string, res *riva.RecognizeResult, 
 	for _, r := range res.Results {
 		jp := jsonPassage{
 			Transcript: r.Transcript,
+			Confidence: r.Confidence,
 			Channel:    r.ChannelTag,
 			AudioProc:  r.AudioProcessed,
 		}
