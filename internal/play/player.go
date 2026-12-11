@@ -53,12 +53,13 @@ type Player struct {
 // Args builds the command line for playing path with optional speed adjustment.
 func (p Player) Args(path string, speed float64) []string { return p.argv(path, speed) }
 
-// players lists candidates in preference order. paplay and pw-play come first
-// because they are quiet on stderr and route through the user's own mixer;
-// ffplay follows as the universal fallback that reads every container.
+// players lists candidates in preference order. Native PipeWire comes first:
+// the PulseAudio compatibility stream can fail to drain after a PipeWire
+// upgrade while the old sound-server daemon is still running. paplay remains
+// the fallback for PulseAudio-only systems; ffplay reads every container.
 var players = []Player{
-	{Name: "paplay", argv: func(p string, speed float64) []string { return []string{"paplay", p} }},
 	{Name: "pw-play", argv: func(p string, speed float64) []string { return []string{"pw-play", p} }},
+	{Name: "paplay", argv: func(p string, speed float64) []string { return []string{"paplay", p} }},
 	{Name: "ffplay", argv: func(p string, speed float64) []string {
 		// -nodisp -autoexit keeps it headless; -loglevel quiet suppresses the
 		// banner it prints on every run.
@@ -155,17 +156,11 @@ func Play(player Player, path string, speed float64) error {
 	args := player.Args(path, speed)
 	out, err := runner(args[0], args[1:]...)
 	if err != nil {
-		// Keep the first meaningful line; players write multi-line banners.
 		detail := strings.TrimSpace(string(out))
-		if detail != "" {
-			for _, line := range strings.Split(detail, "\n") {
-				if line = strings.TrimSpace(line); line != "" {
-					detail = line
-					break
-				}
-			}
+		if detail == "" {
+			return fmt.Errorf("%s: %w", player.Name, err)
 		}
-		return fmt.Errorf("%s: %w (%s)", player.Name, err, detail)
+		return fmt.Errorf("%s: %w\n%s", player.Name, err, detail)
 	}
 	return nil
 }
