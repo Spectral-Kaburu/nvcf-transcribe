@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "default_sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+  "updated_at": "2026-12-11T09:05:28Z",
+  "reviews": {
+    "Magpie-Multilingual.EN-US.Aria": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [
+        "help",
+        "character"
+      ],
+      "thoughts": "It's a bit fast tho, might need 0.9 speed.",
+      "plays": 3,
+      "updated_at": "2026-12-10T10:36:18Z"
+    },
+    "Magpie-Multilingual.EN-US.Aria.Angry": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [],
+      "thoughts": "",
+      "plays": 1,
+      "updated_at": "2026-12-10T17:05:00Z"
+    },
+    "Magpie-Multilingual.EN-US.Aria.Calm": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [],
+      "thoughts": "",
+      "plays": 1,
+      "updated_at": "2026-12-10T17:04:34Z"
+    },
+    "Magpie-Multilingual.EN-US.Aria.Neutral": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [
+        "character"
+      ],
+      "thoughts": "ding ding ding, found the character voice.",
+      "plays": 3,
+      "updated_at": "2026-12-10T17:03:55Z"
+    },
+    "Magpie-Multilingual.EN-US.Aria.Sad": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [],
+      "thoughts": "",
+      "plays": 1,
+      "updated_at": "2026-12-10T17:05:16Z"
+    },
+    "Magpie-Multilingual.EN-US.Jason": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [],
+      "thoughts": "",
+      "plays": 2,
+      "updated_at": "2026-12-10T19:48:06Z"
+    },
+    "Magpie-Multilingual.EN-US.Jason.Angry": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [],
+      "thoughts": "kinda tough to place a finger on this.",
+      "plays": 2,
+      "updated_at": "2026-12-10T10:34:10Z"
+    },
+    "Magpie-Multilingual.EN-US.Jason.Calm": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [],
+      "thoughts": "",
+      "plays": 1,
+      "updated_at": "2026-12-09T21:02:33Z"
+    },
+    "Magpie-Multilingual.EN-US.Jason.Happy": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [],
+      "thoughts": "",
+      "plays": 1,
+      "updated_at": "2026-12-10T10:34:34Z"
+    },
+    "Magpie-Multilingual.EN-US.Jason.Neutral": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [],
+      "thoughts": "",
+      "plays": 2,
+      "updated_at": "2026-12-10T19:48:19Z"
+    },
+    "Magpie-Multilingual.EN-US.Leo": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [
+        "help"
+      ],
+      "thoughts": "",
+      "plays": 2,
+      "updated_at": "2026-12-10T17:06:18Z"
+    },
+    "Magpie-Multilingual.EN-US.Leo.Angry": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [
+        "urgent"
+      ],
+      "thoughts": "",
+      "plays": 1,
+      "updated_at": "2026-12-10T17:08:43Z"
+    },
+    "Magpie-Multilingual.EN-US.Leo.Calm": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [
+        "bedtime",
+        "storytelling"
+      ],
+      "thoughts": "",
+      "plays": 1,
+      "updated_at": "2026-12-10T17:07:30Z"
+    },
+    "Magpie-Multilingual.EN-US.Leo.Neutral": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [
+        "normal",
+        "character"
+      ],
+      "thoughts": "",
+      "plays": 1,
+      "updated_at": "2026-12-10T17:06:54Z"
+    },
+    "Magpie-Multilingual.EN-US.Leo.Sad": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [],
+      "thoughts": "",
+      "plays": 1,
+      "updated_at": "2026-12-10T17:08:59Z"
+    },
+    "Magpie-Multilingual.EN-US.Mia": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [
+        "normal"
+      ],
+      "thoughts": "Sounds flat, would do as the default voice.",
+      "plays": 3,
+      "updated_at": "2026-12-09T15:23:42+00:00"
+    },
+    "Magpie-Multilingual.EN-US.Mia.Angry": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [
+        "urgent"
+      ],
+      "thoughts": "Terse, and sharp could be used to show urgency, but it's real fast!!!",
+      "plays": 1,
+      "updated_at": "2026-12-09T20:40:45Z"
+    },
+    "Magpie-Multilingual.EN-US.Mia.Calm": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The quick brown fox jumps over the lazy dog, and every voice has its own character, rhythm, and charm.",
+      "categories": [
+        "bedtime",
+        "storytelling"
+      ],
+      "thoughts": "",
+      "plays": 2,
+      "updated_at": "2026-12-09T20:39:22Z"
+    },
+    "Magpie-Multilingual.EN-US.Mia.Neutral": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "Hello and good morning Kaburu",
+      "categories": [],
+      "thoughts": "abit soft, and hard to hear not advised.",
+      "plays": 4,
+      "updated_at": "2026-12-09T20:37:58Z"
+    },
+    "Magpie-Multilingual.EN-US.Mia.Sad": {
+      "function_id": "877104f7-e885-42b9-8de8-f6e4c6303969",
+      "sentence": "The baby lost her father and mother in the fire, and as if that wasn't enough her hand wasn't spared either.",
+      "categories": [
+        "sad storytelling"
+      ],
+      "thoughts": "Could be useful for storytelling and .. failure??",
+      "plays": 3,
+      "updated_at": "2026-12-09T20:43:49Z"
+    }
+  }
+}
