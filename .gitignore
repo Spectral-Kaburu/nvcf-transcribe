@@ -15,5 +15,6 @@
 *.test
 *.out
 
+.omp/
 # Local scratch
 /tmp/
