@@ -1,6 +1,7 @@
 # Binaries
 /transcribe
 /speak
+/boost
 
 # Never commit credentials
 .env
