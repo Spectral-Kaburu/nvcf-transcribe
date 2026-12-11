@@ -28,22 +28,22 @@ func makeExecutable(t *testing.T, names ...string) string {
 	return dir
 }
 
-func TestFindPrefersPulseAudioPipeWireOverFFplay(t *testing.T) {
+func TestFindPrefersNativePipeWire(t *testing.T) {
 	makeExecutable(t, "paplay", "pw-play", "ffplay", "aplay")
 
-	p, _, err := Find("", PCMLinear)
+	p, _, err := Find("", PCMLinear, 1.0)
 	if err != nil {
 		t.Fatalf("Find: %v", err)
 	}
-	if p.Name != "paplay" {
-		t.Errorf("player = %q, want paplay", p.Name)
+	if p.Name != "pw-play" {
+		t.Errorf("player = %q, want pw-play", p.Name)
 	}
 }
 
 func TestFindPicksFirstInstalled(t *testing.T) {
 	makeExecutable(t, "ffplay", "aplay")
 
-	p, _, err := Find("", PCMLinear)
+	p, _, err := Find("", PCMLinear, 1.0)
 	if err != nil {
 		t.Fatalf("Find: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestFindPicksFirstInstalled(t *testing.T) {
 func TestFindSkipsPlayersThatCannotDecode(t *testing.T) {
 	makeExecutable(t, "paplay", "pw-play")
 
-	_, tried, err := Find("", OGGOPUS)
+	_, tried, err := Find("", OGGOPUS, 1.0)
 	if err == nil {
 		t.Fatal("expected an error: paplay/pw-play cannot decode OGGOPUS")
 	}
@@ -73,7 +73,7 @@ func TestFindSkipsPlayersThatCannotDecode(t *testing.T) {
 func TestFindFindsGeneralPlayerForCompressed(t *testing.T) {
 	makeExecutable(t, "paplay", "ffplay")
 
-	p, _, err := Find("", FLAC)
+	p, _, err := Find("", FLAC, 1.0)
 	if err != nil {
 		t.Fatalf("Find: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestFindFindsGeneralPlayerForCompressed(t *testing.T) {
 func TestFindHonorsRequestedPlayer(t *testing.T) {
 	makeExecutable(t, "paplay", "ffplay")
 
-	p, _, err := Find("ffplay", PCMLinear)
+	p, _, err := Find("ffplay", PCMLinear, 1.0)
 	if err != nil {
 		t.Fatalf("Find: %v", err)
 	}
@@ -98,11 +98,11 @@ func TestFindRejectsRequestedButUnsupported(t *testing.T) {
 	makeExecutable(t, "paplay", "ffplay")
 
 	// paplay exists but cannot decode OGGOPUS.
-	if _, _, err := Find("paplay", OGGOPUS); err == nil {
+	if _, _, err := Find("paplay", OGGOPUS, 1.0); err == nil {
 		t.Error("expected an error when the requested player cannot decode the encoding")
 	}
 	// ffplay is not installed here.
-	if _, _, err := Find("cvlc", PCMLinear); err == nil {
+	if _, _, err := Find("cvlc", PCMLinear, 1.0); err == nil {
 		t.Error("expected an error when the requested player is missing")
 	}
 }
@@ -117,14 +117,14 @@ func TestPlayBuildsCorrectArgv(t *testing.T) {
 	}
 	t.Cleanup(func() { runner = orig })
 
-	if err := Play(Player{Name: "paplay", argv: func(p string) []string { return []string{"paplay", p} }}, "/tmp/a.wav"); err != nil {
+	if err := Play(Player{Name: "paplay", argv: func(p string, _ float64) []string { return []string{"paplay", p} }}, "/tmp/a.wav", 1.0); err != nil {
 		t.Fatalf("Play: %v", err)
 	}
 	if gotName != "paplay" || len(gotArgs) != 1 || gotArgs[0] != "/tmp/a.wav" {
 		t.Errorf("invoked %s %v, want paplay [/tmp/a.wav]", gotName, gotArgs)
 	}
 
-	if err := Play(players[2], "/tmp/a.wav"); err != nil {
+	if err := Play(players[2], "/tmp/a.wav", 1.0); err != nil {
 		t.Fatalf("Play ffplay: %v", err)
 	}
 	if gotName != "ffplay" {
@@ -137,22 +137,21 @@ func TestPlayBuildsCorrectArgv(t *testing.T) {
 	}
 }
 
-func TestPlaySurfacesFailure(t *testing.T) {
+func TestPlaySurfacesAllFailureOutput(t *testing.T) {
 	orig := runner
 	runner = func(string, ...string) ([]byte, error) {
 		return []byte("paplay: Connection failed\nsecond line\n"), errors.New("exit status 1")
 	}
 	t.Cleanup(func() { runner = orig })
 
-	err := Play(players[0], "/tmp/a.wav")
+	err := Play(players[0], "/tmp/a.wav", 1.0)
 	if err == nil {
 		t.Fatal("expected an error")
 	}
-	if !strings.Contains(err.Error(), "paplay: Connection failed") {
-		t.Errorf("error should carry the first output line, got: %v", err)
-	}
-	if strings.Contains(err.Error(), "second line") {
-		t.Errorf("error should not carry every line, got: %v", err)
+	for _, detail := range []string{"paplay: Connection failed", "second line"} {
+		if !strings.Contains(err.Error(), detail) {
+			t.Errorf("error should carry %q, got: %v", detail, err)
+		}
 	}
 }
 
