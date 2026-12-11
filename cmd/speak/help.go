@@ -37,7 +37,7 @@ func printHelp() {
 	}
 
 	printSection("CONNECTION", [][3]string{
-		{"--function-id", "<id>", "NVCF TTS function ID (default: $NVCF_TTS_FUNCTION_ID)"},
+		{"--function-id", "<id,...>", "Ordered comma-separated NVCF TTS function IDs (default: $NVCF_TTS_FUNCTION_ID)"},
 		{"--api-key", "<key>", "NGC API key (default: $NVCF_API_KEY)"},
 		{"--server", "<host:port>", "NVCF gRPC endpoint (default: " + defServer + ")"},
 		{"--insecure", "", "Skip TLS certificate verification (still TLS)"},
@@ -52,7 +52,7 @@ func printHelp() {
 		{"--language-code", "<BCP-47>", "Spoken language (default: " + defLanguage + ")"},
 		{"--sample-rate", "<hz>", "Output sample rate, 8000-48000 (default: " + strconv.Itoa(defSample) + ")"},
 		{"--encoding", "<enc>", "LINEAR_PCM | FLAC | OGGOPUS | ALAW | MULAW (default: LINEAR_PCM)"},
-		{"--list-voices", "", "List voices the endpoint offers, then exit"},
+		{"--list-voices", "", "Merge voices offered by configured endpoints, then exit"},
 	})
 
 	printSection("TEXT", [][3]string{
@@ -70,7 +70,7 @@ func printHelp() {
 		{"--prompt-text", "<string>", "Transcript of the zero-shot prompt"},
 	})
 
-printSection("OUTPUT", [][3]string{
+	printSection("OUTPUT", [][3]string{
 		{"-o, --output", "<path>", "Save audio to this path (default: not saved)"},
 		{"--play / --no-play", "", "Play the audio (default: on)"},
 		{"-s, --playback-speed, --rate", "<0.5-2.0>", "Playback speed multiplier (ffplay/cvlc only; default: 1.0)"},
@@ -107,7 +107,7 @@ func maxFlagWidth(rows [][3]string) int {
 func printExamples(t *ui.Theme, w int) {
 	fmt.Println(t.SectionH.Render("EXAMPLES"))
 	ex := [][2]string{
-		{"speak --list-voices", "Voices this endpoint offers (talk.py JSON shape)"},
+		{"speak --list-voices", "Merged voices from configured endpoints (talk.py JSON shape)"},
 		{"speak --voice Chatterbox-Multilingual.en-US.Male --text \"hello\"", "Speaks aloud (default)"},
 		{"speak --text \"hello\" --output keep.wav", "Save the audio too"},
 		{"speak --text \"hello\" --no-play --output only.wav", "Save without playing"},
@@ -128,7 +128,7 @@ func printEnv(t *ui.Theme) {
 	fmt.Println(t.SectionH.Render("ENVIRONMENT"))
 	fmt.Println("  " + t.Desc.Render("Set in a .env file, the shell, or both (.env never overrides the shell):"))
 	fmt.Println()
-	fmt.Println("  " + t.FlagLine("NVCF_TTS_FUNCTION_ID", "", "Function ID for the Riva TTS deployment", 26))
+	fmt.Println("  " + t.FlagLine("NVCF_TTS_FUNCTION_ID", "", "Ordered comma-separated IDs for Riva TTS deployments", 26))
 	fmt.Println("  " + t.FlagLine("NVCF_API_KEY", "", "NGC API key, starts with "+t.Code.Render("nvapi-"), 26))
 	fmt.Println("  " + t.FlagLine("NVCF_SERVER", "", "Override default NVCF endpoint", 26))
 	fmt.Println("  " + t.FlagLine("NVCF_TTS_LANGUAGE", "", "Default language code", 26))
