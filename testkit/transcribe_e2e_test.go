@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"nvcf-transcribe/internal/audio"
+	"nvcf-transcribe/internal/boost"
 	"nvcf-transcribe/internal/riva"
 )
 
@@ -39,6 +40,7 @@ func runTranscribe(t *testing.T, bin, addr, dir string, args ...string) (string,
 		"NVCF_ASR_FUNCTION_ID=local-test-fid",
 		"NVCF_API_KEY=nvapi-local-test-key",
 		"NVCF_SERVER="+addr,
+		"XDG_CONFIG_HOME="+filepath.Join(dir, ".config"),
 		"NO_COLOR=1",
 	)
 	var stdout, stderr strings.Builder
@@ -121,6 +123,34 @@ func TestTranscribeSendsModelAndBoosting(t *testing.T) {
 	}
 	if got := contexts[0].GetBoost(); got != 6.5 {
 		t.Errorf("boost = %v, want 6.5", got)
+	}
+}
+
+func TestTranscribeLoadsPersistentBoosting(t *testing.T) {
+	srv, addr, input := setupTranscribeTest(t)
+	transcribe := buildTranscribe(t)
+	dir := filepath.Dir(input)
+	path := filepath.Join(dir, ".config", "spectrestt", "boost_words.json")
+	if err := boost.Save(path, map[string]int{"nvidia riva": 30, "kubernetes": 20}); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code := runTranscribe(t, transcribe, addr, dir, input)
+	if code != 0 {
+		t.Fatalf("transcribe exited %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	if len(srv.Requests) != 1 {
+		t.Fatalf("received %d requests, want 1", len(srv.Requests))
+	}
+	contexts := srv.Requests[0].GetConfig().GetSpeechContexts()
+	if len(contexts) != 1 {
+		t.Fatalf("received %d speech contexts, want 1", len(contexts))
+	}
+	wantPhrases := []string{"kubernetes", "nvidia riva"}
+	if got := contexts[0].GetPhrases(); !reflect.DeepEqual(got, wantPhrases) {
+		t.Errorf("boost phrases = %#v, want %#v", got, wantPhrases)
+	}
+	if got := contexts[0].GetBoost(); got != 30 {
+		t.Errorf("boost = %v, want 30", got)
 	}
 }
 
