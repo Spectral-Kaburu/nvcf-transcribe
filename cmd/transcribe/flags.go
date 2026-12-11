@@ -33,6 +33,7 @@ type Options struct {
 
 	BoostedLMWords []string
 	BoostedLMScore float32
+	boostScoreSet  bool
 
 	StartHistory   int
 	StartThreshold float32
@@ -239,6 +240,7 @@ func parseArgs(args []string) (*Options, error) {
 				return nil, fmt.Errorf("--%s expects a number, got %q", name, v)
 			}
 			o.BoostedLMScore = float32(f)
+			o.boostScoreSet = true
 		case "start-history":
 			v, err := next()
 			if err != nil {
