@@ -36,10 +36,27 @@ func main() {
 	os.Exit(run(os.Args[1:]))
 }
 
+type ttsConnection struct {
+	functionID string
+	conn       *riva.Connection
+}
+
+func dial(o *Options, functionID string) (*riva.Connection, error) {
+	return riva.Dial(riva.Config{
+		Server:      o.Server,
+		APIKey:      o.APIKey,
+		FunctionID:  functionID,
+		UseSSL:      !o.Insecure,
+		Plaintext:   o.Plaintext,
+		MaxMsgBytes: o.MaxMsgLen,
+		Timeout:     time.Duration(o.TimeoutSec) * time.Second,
+	})
+}
+
 func run(args []string) int {
 	o, err := parseArgs(args)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "speak: %v\n", err)
+		stderr.Error(err)
 		return exitBadInput
 	}
 
@@ -51,8 +68,8 @@ func run(args []string) int {
 	}
 	// Re-resolve after .env loading so a .env file can supply credentials,
 	// server, language and voice. Explicit flags and the shell always win.
-	if o.FunctionID == "" {
-		o.FunctionID = config.FunctionID(config.ScopeTTS)
+	if len(o.FunctionIDs) == 0 {
+		o.FunctionIDs = parseFunctionIDs(config.FunctionID(config.ScopeTTS))
 	}
 	if o.APIKey == "" {
 		o.APIKey = config.APIKey()
@@ -85,63 +102,150 @@ func run(args []string) int {
 	}
 
 	if err := o.validate(); err != nil {
-		fmt.Fprintf(os.Stderr, "speak: %v\n", err)
+		stderr.Error(err)
 		return exitBadInput
 	}
 
-	conn, err := riva.Dial(riva.Config{
-		Server:      o.Server,
-		APIKey:      o.APIKey,
-		FunctionID:  o.FunctionID,
-		UseSSL:      !o.Insecure,
-		Plaintext:   o.Plaintext,
-		MaxMsgBytes: o.MaxMsgLen,
-		Timeout:     time.Duration(o.TimeoutSec) * time.Second,
-	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "speak: %v\n", err)
-		return exitUnavail
+	connections := make([]ttsConnection, 0, len(o.FunctionIDs))
+	for _, functionID := range o.FunctionIDs {
+		conn, err := dial(o, functionID)
+		if err != nil {
+			for _, opened := range connections {
+				if closeErr := opened.conn.Close(); closeErr != nil {
+					stderr.Warning(fmt.Errorf("close TTS connection: %w", closeErr))
+				}
+			}
+			stderr.Error(err)
+			return exitUnavail
+		}
+		connections = append(connections, ttsConnection{functionID: functionID, conn: conn})
 	}
-	defer conn.Close()
+	defer func() {
+		for _, connection := range connections {
+			if err := connection.conn.Close(); err != nil {
+				stderr.Warning(fmt.Errorf("close TTS connection: %w", err))
+			}
+		}
+	}()
 
 	if o.ListVoices {
-		return listVoices(conn)
+		return listVoices(connections)
 	}
 
-	return synthesize(o, conn)
+	selected := connections[0].conn
+	if len(connections) > 1 && o.VoiceName != "" {
+		catalogs := queryVoiceCatalogs(connections)
+		for _, catalog := range catalogs {
+			if catalog.err != nil {
+				_ = reportErrorFor(catalog.functionID, catalog.err)
+			}
+		}
+
+		selected = nil
+		for i, catalog := range catalogs {
+			if catalog.err == nil && catalogOffersVoice(catalog, o.VoiceName) {
+				selected = connections[i].conn
+				break
+			}
+		}
+		if selected == nil {
+			stderr.Error(fmt.Errorf("voice %q is not offered by any configured TTS function ID", o.VoiceName))
+			return exitRejected
+		}
+	}
+
+	return synthesize(o, selected)
 }
 
-// listVoices prints the endpoint's voices in talk.py's --list-voices JSON shape:
+type voiceCatalog struct {
+	functionID string
+	voices     map[string][]string
+	err        error
+}
+
+func queryVoiceCatalogs(connections []ttsConnection) []voiceCatalog {
+	catalogs := make([]voiceCatalog, 0, len(connections))
+	for _, connection := range connections {
+		voices, err := connection.conn.TTS().ListVoices(context.Background())
+		catalogs = append(catalogs, voiceCatalog{
+			functionID: connection.functionID,
+			voices:     voices,
+			err:        err,
+		})
+	}
+	return catalogs
+}
+
+func catalogOffersVoice(catalog voiceCatalog, voiceName string) bool {
+	for _, voices := range catalog.voices {
+		if contains(voices, voiceName) {
+			return true
+		}
+	}
+	return false
+}
+
+// listVoices prints the configured endpoints' voices in talk.py's JSON shape:
 // an object of language code -> {"voices": [...]}, sorted by language.
-func listVoices(conn *riva.Connection) int {
-	voices, err := conn.TTS().ListVoices(context.Background())
-	if err != nil {
-		return reportError(err)
-	}
-
-	langs := make([]string, 0, len(voices))
-	for l := range voices {
-		langs = append(langs, l)
-	}
-	sortStrings(langs)
-
+func listVoices(connections []ttsConnection) int {
+	catalogs := queryVoiceCatalogs(connections)
 	out := map[string]struct {
 		Voices []string `json:"voices"`
 	}{}
-	for _, l := range langs {
-		out[l] = struct {
-			Voices []string `json:"voices"`
-		}{Voices: voices[l]}
+	seen := map[string]map[string]struct{}{}
+	succeeded := 0
+
+	for _, catalog := range catalogs {
+		if catalog.err != nil {
+			continue
+		}
+		succeeded++
+		langs := make([]string, 0, len(catalog.voices))
+		for language := range catalog.voices {
+			langs = append(langs, language)
+		}
+		sortStrings(langs)
+		for _, language := range langs {
+			merged := out[language]
+			if seen[language] == nil {
+				seen[language] = map[string]struct{}{}
+			}
+			for _, voice := range catalog.voices[language] {
+				if _, duplicate := seen[language][voice]; duplicate {
+					continue
+				}
+				seen[language][voice] = struct{}{}
+				merged.Voices = append(merged.Voices, voice)
+			}
+			out[language] = merged
+		}
 	}
-	// Re-encode through a map so json.Marshal sorts keys, matching talk.py's
-	// json.dumps(..., indent=4). Empty output prints "{}" like talk.py.
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "    ")
-	if err := enc.Encode(out); err != nil {
-		fmt.Fprintf(os.Stderr, "speak: %v\n", err)
-		return exitError
+
+	if succeeded > 0 {
+		// Re-encode through a map so json.Marshal sorts keys, matching talk.py's
+		// json.dumps(..., indent=4). Empty output prints "{}" like talk.py.
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "    ")
+		if err := enc.Encode(out); err != nil {
+			stderr.Error(err)
+			return exitError
+		}
 	}
-	return exitOK
+
+	firstFailure := exitOK
+	for _, catalog := range catalogs {
+		if catalog.err == nil {
+			continue
+		}
+		code := reportErrorFor(catalog.functionID, catalog.err)
+		if firstFailure == exitOK {
+			firstFailure = code
+		}
+	}
+	if succeeded > 0 {
+		return exitOK
+	}
+	return firstFailure
 }
 
 // synthesize runs one synthesis and writes the audio wherever the user asked.
@@ -195,7 +299,7 @@ func synthesize(o *Options, conn *riva.Connection) int {
 	}
 
 	if len(pcm) == 0 {
-		fmt.Fprintln(os.Stderr, "speak: synthesis returned no audio")
+		stderr.Error(fmt.Errorf("synthesis returned no audio"))
 		return exitError
 	}
 
@@ -213,7 +317,7 @@ func synthesize(o *Options, conn *riva.Connection) int {
 	// synthesized audio is discarded after playback.
 	if o.Output != "" {
 		if err := writeAudio(o, o.Output, pcm); err != nil {
-			fmt.Fprintf(os.Stderr, "speak: %v\n", err)
+			stderr.Error(err)
 			return exitError
 		}
 		reportSuccess(o, o.Output, pcm)
@@ -294,7 +398,7 @@ func printJSONResult(o *Options, d time.Duration, code int) {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "    ")
 	if err := enc.Encode(res); err != nil {
-		fmt.Fprintf(os.Stderr, "speak: %v\n", err)
+		stderr.Error(err)
 	}
 }
 
@@ -311,7 +415,7 @@ func round2(f float64) float64 {
 func playFetchedAudio(o *Options, pcm []byte) int {
 	tmp, cleanup, err := stageForPlayback(o, pcm)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "speak: %v\n", err)
+		stderr.Error(err)
 		return exitError
 	}
 	defer cleanup()
@@ -320,16 +424,20 @@ func playFetchedAudio(o *Options, pcm []byte) int {
 		// Ducking failure is never fatal: playback proceeds un-accompanied.
 		d := audio.New(audio.BackendAuto, o.DuckLevel)
 		if err := d.Duck(); err != nil {
-			fmt.Fprintf(os.Stderr, "speak: warning: ducking disabled: %v\n", err)
+			stderr.Warning(fmt.Errorf("ducking disabled: %w", err))
 		} else {
-			// defer runs after the player exits, so the restore lands
-			// immediately after the last sample.
-			defer d.Restore()
+			// Restore after the player exits; a restore failure is still visible
+			// even though the audio itself played successfully.
+			defer func() {
+				if err := d.Restore(); err != nil {
+					stderr.Warning(fmt.Errorf("restore audio levels: %w", err))
+				}
+			}()
 		}
 	}
 
 	if err := playAudio(o, tmp, o.PlaybackSpeed); err != nil {
-		fmt.Fprintf(os.Stderr, "speak: %v\n", err)
+		stderr.Error(err)
 		return exitError
 	}
 	return exitOK
@@ -344,12 +452,12 @@ func writeStdout(o *Options, pcm []byte) {
 			Channels:      1,
 			BitsPerSample: bitsFor(o.Encoding),
 		}, pcm); err != nil {
-			fmt.Fprintf(os.Stderr, "speak: %v\n", err)
+			stderr.Error(err)
 		}
 		return
 	}
 	if _, err := os.Stdout.Write(pcm); err != nil {
-		fmt.Fprintf(os.Stderr, "speak: %v\n", err)
+		stderr.Error(err)
 	}
 }
 
@@ -369,7 +477,11 @@ func stageForPlayback(o *Options, pcm []byte) (string, func(), error) {
 		return "", nil, err
 	}
 	path := f.Name()
-	cleanup := func() { os.Remove(path) }
+	cleanup := func() {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			stderr.Warning(fmt.Errorf("remove temporary audio %s: %w", path, err))
+		}
+	}
 	if err := f.Close(); err != nil {
 		cleanup()
 		return "", nil, err
@@ -395,7 +507,7 @@ func playAudio(o *Options, path string, speed float64) error {
 	}
 	// Warn if speed adjustment requested but player doesn't support it
 	if speed != 1.0 && player.Name != "ffplay" && player.Name != "cvlc" {
-		fmt.Fprintf(os.Stderr, "speak: warning: player %q does not support playback speed; playing at normal speed\n", player.Name)
+		stderr.Warning(fmt.Errorf("player %q does not support playback speed; playing at normal speed", player.Name))
 		speed = 1.0
 	}
 	if err := play.Play(player, path, speed); err != nil {
@@ -455,6 +567,10 @@ func (o *Options) VoiceLabel() string {
 }
 
 func reportError(err error) int {
+	return reportErrorFor("", err)
+}
+
+func reportErrorFor(functionID string, err error) int {
 	cause := err
 	for {
 		u := unwrap(cause)
@@ -465,26 +581,35 @@ func reportError(err error) int {
 	}
 	st, ok := grpcstatus.FromError(cause)
 	if ok {
-		reportStatus(st)
+		reportStatus(functionID, st)
 		return exitCodeFor(st.Code())
 	}
-	fmt.Fprintf(os.Stderr, "speak: %v\n", err)
+	stderr.Error(forFunction(functionID, err))
 	return exitError
 }
 
-func reportStatus(st *grpcstatus.Status) {
+func forFunction(functionID string, err error) error {
+	if functionID == "" {
+		return err
+	}
+	return fmt.Errorf("function %s: %w", functionID, err)
+}
+
+func reportStatus(functionID string, st *grpcstatus.Status) {
 	detail := strings.TrimSpace(causeMessage(st.Err()))
 	if detail == "" {
 		detail = st.Code().String()
 	}
+	var err error
 	switch st.Code() {
 	case grpccodes.Unavailable, grpccodes.DeadlineExceeded:
-		fmt.Fprintf(os.Stderr, "speak: endpoint unreachable: %s\n", detail)
+		err = fmt.Errorf("endpoint unreachable: %s", detail)
 	case grpccodes.InvalidArgument, grpccodes.NotFound:
-		fmt.Fprintf(os.Stderr, "speak: request rejected: %s\n", detail)
+		err = fmt.Errorf("request rejected: %s", detail)
 	default:
-		fmt.Fprintf(os.Stderr, "speak: failed (%s): %s\n", st.Code(), detail)
+		err = fmt.Errorf("failed (%s): %s", st.Code(), detail)
 	}
+	stderr.Error(forFunction(functionID, err))
 }
 
 func exitCodeFor(c grpccodes.Code) int {
