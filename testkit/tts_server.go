@@ -16,6 +16,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	"nvcf-transcribe/internal/riva"
@@ -31,6 +32,14 @@ type TTSServer struct {
 
 	// StreamRequests lists requests received via SynthesizeOnline.
 	StreamRequests []*riva.SynthesizeSpeechRequest
+
+	// ConfigRequests and RequestFunctionIDs record incoming function-id metadata.
+	ConfigRequests     []string
+	RequestFunctionIDs []string
+
+	// Catalogs and CatalogErrors customize GetRivaSynthesisConfig by function ID.
+	Catalogs      map[string][]*riva.RivaSynthesisConfigResponse_Config
+	CatalogErrors map[string]error
 
 	// SynthWords, when set, is the word-timing metadata returned with audio.
 	SynthWords []*riva.WordTiming
@@ -71,12 +80,25 @@ func notAvailable(voice, language string) error {
 		fmt.Sprintf("Model is not available on server: Voice %s for language %s not found. Please specify the voice name in your SynthesizeSpeechRequest.", voice, language))
 }
 
+func incomingFunctionID(ctx context.Context) string {
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return ""
+	}
+	values := md.Get("function-id")
+	if len(values) == 0 {
+		return ""
+	}
+	return values[0]
+}
+
 func (s *TTSServer) Synthesize(ctx context.Context, req *riva.SynthesizeSpeechRequest) (*riva.SynthesizeSpeechResponse, error) {
 	s.Requests = append(s.Requests, req)
-	if req.GetVoiceName() == "" {
+	s.RequestFunctionIDs = append(s.RequestFunctionIDs, incomingFunctionID(ctx))
+	if req.GetVoiceName() == "" && s.Catalogs == nil {
 		return nil, notAvailable("", req.GetLanguageCode())
 	}
-	if !strings.HasPrefix(req.GetVoiceName(), "Chatterbox") {
+	if req.GetVoiceName() != "" && !strings.HasPrefix(req.GetVoiceName(), "Chatterbox") {
 		return nil, notAvailable(req.GetVoiceName(), req.GetLanguageCode())
 	}
 
@@ -151,6 +173,14 @@ func (s *TTSServer) SynthesizeOnline(stream grpc.BidiStreamingServer[riva.Synthe
 // GetRivaSynthesisConfig reports one multilingual model with two subvoices, in
 // the parameter shape talk.py's --list-voices parses.
 func (s *TTSServer) GetRivaSynthesisConfig(ctx context.Context, req *riva.RivaSynthesisConfigRequest) (*riva.RivaSynthesisConfigResponse, error) {
+	functionID := incomingFunctionID(ctx)
+	s.ConfigRequests = append(s.ConfigRequests, functionID)
+	if err := s.CatalogErrors[functionID]; err != nil {
+		return nil, err
+	}
+	if s.Catalogs != nil {
+		return &riva.RivaSynthesisConfigResponse{ModelConfig: s.Catalogs[functionID]}, nil
+	}
 	return &riva.RivaSynthesisConfigResponse{
 		ModelConfig: []*riva.RivaSynthesisConfigResponse_Config{
 			{
