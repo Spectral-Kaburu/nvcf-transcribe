@@ -17,6 +17,7 @@ import (
 	grpcstatus "google.golang.org/grpc/status"
 
 	"nvcf-transcribe/internal/audio"
+	"nvcf-transcribe/internal/boost"
 	"nvcf-transcribe/internal/config"
 	"nvcf-transcribe/internal/riva"
 	"nvcf-transcribe/internal/ui"
@@ -67,6 +68,16 @@ func run(args []string) int {
 		os.Setenv("NO_COLOR", "1")
 	}
 	theme := ui.NewTheme(ui.DefaultPalette())
+
+	boostPath, err := boost.DefaultPath()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s %v\n", theme.Err.Render("error:"), err)
+		return exitBadInput
+	}
+	if err := o.applyPersistentBoost(boostPath); err != nil {
+		fmt.Fprintf(os.Stderr, "%s %v\n", theme.Err.Render("error:"), err)
+		return exitBadInput
+	}
 
 	if err := o.validate(); err != nil {
 		fmt.Fprintf(os.Stderr, "%s %v\n", theme.Err.Render("error:"), err)
