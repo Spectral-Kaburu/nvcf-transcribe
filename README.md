@@ -7,7 +7,7 @@ formats.
 ## Install
 
 ```sh
-make install          # -> ~/.local/bin/transcribe
+make install          # -> ~/.local/bin/{transcribe,speak,boost}
 ```
 
 Credentials are read from `.env` (binary directory, then `$HOME`, then CWD; the
@@ -41,6 +41,32 @@ transcribe ~/notes/*.wav --quiet        # transcripts only, pipeline-friendly
 ```
 
 `--help` prints the full flag reference.
+
+## Persistent word boosting
+
+`transcribe` automatically loads phrases from
+`$XDG_CONFIG_HOME/spectrestt/boost_words.json`, or
+`~/.config/spectrestt/boost_words.json` when `XDG_CONFIG_HOME` is unset. Use
+`boost` to manage that file:
+
+```sh
+boost wakeword                        # shorthand, default score: 5
+boost "hey assistant" --score 30      # shorthand with explicit score
+boost add kubernetes --score 25       # explicit add form also works
+boost list
+boost remove wakeword
+boost clear
+```
+
+`boost <word or phrase>` is shorthand for `boost add <word or phrase>`. Use the
+explicit `add` form when the phrase itself is a command name such as `list` or
+`clear`.
+
+No wrapper or extra `transcribe` flag is needed. Explicit `--boosted-lm-words`
+phrases are added to the stored phrases. Without an explicit
+`--boosted-lm-score`, the highest stored score is used; an explicit score takes
+precedence. A missing file leaves transcription unchanged, while malformed or
+unreadable configuration is reported before any request is sent.
 
 ## Output
 
@@ -97,6 +123,8 @@ Batch runs attempt every file; the returned code is the most specific failure.
 
 ```
 cmd/transcribe/    CLI: flag parsing, help, output rendering
+cmd/boost/         Persistent boost word manager
+internal/boost/    Shared boost word JSON storage
 internal/riva/     gRPC client + generated Riva ASR stubs (common/riva/proto)
 internal/audio/    WAV header/payload parsing
 internal/config/   .env loading
