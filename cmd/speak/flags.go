@@ -19,9 +19,9 @@ type Options struct {
 	TextFiles   []string
 	TextFileSet bool // true when --text_file was given
 
-	FunctionID string
-	APIKey     string
-	Server     string
+	FunctionIDs []string
+	APIKey      string
+	Server      string
 
 	LanguageCode string
 	VoiceName    string
@@ -38,22 +38,22 @@ type Options struct {
 	PromptQuality  int
 	PromptText     string
 
-	Output     string
-	Stream     bool
-	Play       bool   // play the synthesized audio (default on; --no-play disables)
+	Output        string
+	Stream        bool
+	Play          bool    // play the synthesized audio (default on; --no-play disables)
 	PlaybackSpeed float64 // client-side playback speed multiplier (0.5-2.0)
-	Player     string // force a specific player instead of auto-detecting
-	Duck       bool   // lower other applications' audio while playing (default on)
-	DuckLevel  int    // percent of their current volume other apps are ducked to
-	RawStdout  bool
-	ListVoices bool
-	JSON       bool
-	Quiet      bool
-	NoColor    bool
-	Insecure   bool
-	Plaintext  bool // no TLS at all; for local Riva servers
-	MaxMsgLen  int
-	TimeoutSec int
+	Player        string  // force a specific player instead of auto-detecting
+	Duck          bool    // lower other applications' audio while playing (default on)
+	DuckLevel     int     // percent of their current volume other apps are ducked to
+	RawStdout     bool
+	ListVoices    bool
+	JSON          bool
+	Quiet         bool
+	NoColor       bool
+	Insecure      bool
+	Plaintext     bool // no TLS at all; for local Riva servers
+	MaxMsgLen     int
+	TimeoutSec    int
 
 	EnvFile string
 	Help    bool
@@ -90,7 +90,7 @@ func parseArgs(args []string) (*Options, error) {
 		DuckLevel:     40,
 		PlaybackSpeed: 1.0, // default: normal speed
 	}
-	o.FunctionID = config.FunctionID(config.ScopeTTS)
+	o.FunctionIDs = parseFunctionIDs(config.FunctionID(config.ScopeTTS))
 	o.APIKey = config.APIKey()
 
 	var texts []string
@@ -161,7 +161,7 @@ func parseArgs(args []string) (*Options, error) {
 			if err != nil {
 				return nil, err
 			}
-			o.FunctionID = v
+			o.FunctionIDs = parseFunctionIDs(v)
 		case "api-key":
 			v, err := next()
 			if err != nil {
@@ -428,6 +428,20 @@ func setBool(target *bool, name string, hasInline bool, inline string) error {
 	return nil
 }
 
+// parseFunctionIDs splits an ordered comma-separated list, discarding empty
+// entries and duplicate IDs while preserving the first occurrence.
+func parseFunctionIDs(raw string) []string {
+	var ids []string
+	for _, id := range strings.Split(raw, ",") {
+		id = strings.TrimSpace(id)
+		if id == "" || contains(ids, id) {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 func contains(list []string, s string) bool {
 	for _, item := range list {
 		if item == s {
@@ -453,7 +467,7 @@ func readDictionaryFile(path string) (map[string]string, error) {
 		}
 		key, value, ok := strings.Cut(line, "  ")
 		if !ok {
-			fmt.Fprintf(os.Stderr, "warning: skipping malformed dictionary line %d: %q\n", i+1, line)
+			stderr.Warning(fmt.Errorf("skipping malformed dictionary line %d: %q", i+1, line))
 			continue
 		}
 		if k := strings.TrimSpace(key); k != "" {
@@ -506,7 +520,7 @@ func (o *Options) validate() error {
 		return nil
 	}
 	if o.ListVoices {
-		if o.FunctionID == "" {
+		if len(o.FunctionIDs) == 0 {
 			return config.Err("NVCF function ID not set", "NVCF_TTS_FUNCTION_ID", "--function-id")
 		}
 		if o.APIKey == "" {
@@ -520,7 +534,7 @@ func (o *Options) validate() error {
 	if strings.TrimSpace(o.Text) == "" {
 		return fmt.Errorf("no text given (pass text as arguments, --text, or --text_file; see 'speak --help')")
 	}
-	if o.FunctionID == "" {
+	if len(o.FunctionIDs) == 0 {
 		return config.Err("NVCF function ID not set", "NVCF_TTS_FUNCTION_ID", "--function-id")
 	}
 	if o.APIKey == "" {
