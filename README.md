@@ -21,7 +21,7 @@ NVCF_API_KEY=nvapi-...
 
 # Per service
 NVCF_ASR_FUNCTION_ID=...
-NVCF_TTS_FUNCTION_ID=...
+NVCF_TTS_FUNCTION_ID=first-function-id,second-function-id
 NVCF_ASR_LANGUAGE=en-US
 NVCF_TTS_LANGUAGE=en-US
 NVCF_TTS_VOICE=English-US.Female-1
@@ -129,6 +129,15 @@ Flags mirror `scripts/tts/talk.py`: `--text`, `--text_file`, `--voice`,
 supersets over talk.py: positional text, and `--stdout` for piping audio into a
 player or another process.
 
+`NVCF_TTS_FUNCTION_ID` and `--function-id` accept ordered comma-separated IDs;
+whitespace and empty entries are discarded, and exact duplicates are removed
+while preserving the first occurrence. Listing merges and deduplicates voices
+across the configured endpoints. If only some catalogs fail, their errors go to
+stderr after the successful JSON and the exit code is 0. An explicitly selected
+voice is synthesized through the first catalog that advertises its exact full
+name; the first configured ID wins duplicate-voice ties. With no voice selected,
+the first ID is used with its server-side default voice.
+
 Output is a WAV file for `LINEAR_PCM` (the default) — byte-identical to what
 Python's `wave` module writes, so it plays everywhere talk.py's output does.
 Compressed encodings (`FLAC`, `OGGOPUS`, `ALAW`, `MULAW`) are written verbatim
@@ -136,16 +145,21 @@ since they are already container/codec streams.
 
 ### Playing audio back
 
-`--play` plays the finished file through an external player. It is not enabled
-by default, and the player is chosen in this order:
+Playback is enabled by default; `--no-play` disables it. The external player
+is chosen in this order:
 
 | Player | Chosen when | Notes |
 |---|---|---|
-| `paplay` | installed and encoding is `LINEAR_PCM` | PulseAudio route, quietest |
-| `pw-play` | installed and encoding is `LINEAR_PCM` | PipeWire route |
+| `pw-play` | installed and encoding is `LINEAR_PCM` | Native PipeWire route |
+| `paplay` | installed and encoding is `LINEAR_PCM` | PulseAudio compatibility fallback |
 | `ffplay` | installed, any encoding | Handles FLAC/OGGOPUS/ALAW/MULAW too |
 | `cvlc` | installed, any encoding | Headless flags are passed |
 | `aplay`, `play` | installed | Pure ALSA / SoX |
+
+If the player exits unsuccessfully, `speak` prints every player diagnostic to
+stderr and exits with status 1. Audio already written with `--output` is kept.
+A successful player exit confirms that the stream was accepted; it cannot
+detect a muted, disconnected, or incorrectly routed output device.
 
 Compressed encodings skip `paplay`/`pw-play`, which cannot decode them — the
 selection fails with a clear message instead of invoking a player that would
