@@ -10,8 +10,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"nvcf-transcribe/internal/audio"
 	"nvcf-transcribe/internal/riva"
@@ -34,13 +38,24 @@ func buildSpeak(t *testing.T) string {
 // runSpeak invokes the binary with env pointing at the local server.
 func runSpeak(t *testing.T, bin, addr, dir string, args ...string) (string, string, int) {
 	t.Helper()
+	return runSpeakWithFunctionID(t, bin, addr, dir, "local-test-fid", args...)
+}
+
+func runSpeakWithFunctionID(t *testing.T, bin, addr, dir, rawFunctionID string, args ...string) (string, string, int) {
+	t.Helper()
 	// The local server speaks plaintext h2c, so the client must be told not to
 	// attempt a TLS handshake. Prepended before exec.Command captures them.
 	args = append([]string{"--plaintext"}, args...)
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
-		"NVCF_TTS_FUNCTION_ID=local-test-fid",
+	env := make([]string, 0, len(os.Environ())+4)
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, "NVCF_TTS_FUNCTION_ID=") {
+			env = append(env, entry)
+		}
+	}
+	cmd.Env = append(env,
+		"NVCF_TTS_FUNCTION_ID="+rawFunctionID,
 		"NVCF_API_KEY=nvapi-local-test-key",
 		"NVCF_SERVER="+addr,
 		"NO_COLOR=1",
@@ -205,6 +220,215 @@ func TestSpeakListVoicesMatchesTalkPyJSON(t *testing.T) {
 	want := []string{"Chatterbox-Multilingual.en-US.Male", "Chatterbox-Multilingual.en-US.Female"}
 	if v, ok := got["en-US"]; !ok || len(v.Voices) != 2 || v.Voices[0] != want[0] || v.Voices[1] != want[1] {
 		t.Errorf("en-US voices = %v, want %v", v.Voices, want)
+	}
+}
+
+func voiceConfig(language, voiceName string, subvoices ...string) *riva.RivaSynthesisConfigResponse_Config {
+	return &riva.RivaSynthesisConfigResponse_Config{
+		ModelName: voiceName,
+		Parameters: map[string]string{
+			"language_code": language,
+			"voice_name":    voiceName,
+			"subvoices":     strings.Join(subvoices, ","),
+		},
+	}
+}
+
+func decodeVoiceList(t *testing.T, stdout string) map[string][]string {
+	t.Helper()
+	var raw map[string]map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(stdout), &raw); err != nil {
+		t.Fatalf("output is not the documented JSON: %v\n%s", err, stdout)
+	}
+	out := make(map[string][]string, len(raw))
+	for language, fields := range raw {
+		voices, ok := fields["voices"]
+		if !ok || len(fields) != 1 {
+			t.Fatalf("%s has unexpected JSON fields: %v", language, fields)
+		}
+		var decoded []string
+		if err := json.Unmarshal(voices, &decoded); err != nil {
+			t.Fatalf("%s voices are not a string array: %v", language, err)
+		}
+		out[language] = decoded
+	}
+	return out
+}
+
+func TestSpeakListVoicesMergesFunctionIDs(t *testing.T) {
+	srv := &TTSServer{Catalogs: map[string][]*riva.RivaSynthesisConfigResponse_Config{
+		"fid-a": {
+			voiceConfig("en-US", "Chatterbox", "en-US.Shared:1", "en-US.A:2"),
+			voiceConfig("de-DE", "Chatterbox", "de-DE.Shared:1", "de-DE.A:2"),
+		},
+		"fid-b": {
+			voiceConfig("en-US", "Chatterbox", "en-US.Shared:1", "en-US.B:2", "en-US.A:3"),
+			voiceConfig("fr-FR", "Chatterbox", "fr-FR.B:1"),
+		},
+	}}
+	addr, stop, err := StartTTSServer(srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	stdout, stderr, code := runSpeakWithFunctionID(t, buildSpeak(t), addr, t.TempDir(),
+		" fid-a, fid-b,fid-a ", "--list-voices")
+	if code != exitOK {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", code, stderr)
+	}
+	wantRequests := []string{"fid-a", "fid-b"}
+	if !reflect.DeepEqual(srv.ConfigRequests, wantRequests) {
+		t.Errorf("catalog function IDs = %v, want %v", srv.ConfigRequests, wantRequests)
+	}
+	want := map[string][]string{
+		"de-DE": {"Chatterbox.de-DE.Shared", "Chatterbox.de-DE.A"},
+		"en-US": {"Chatterbox.en-US.Shared", "Chatterbox.en-US.A", "Chatterbox.en-US.B"},
+		"fr-FR": {"Chatterbox.fr-FR.B"},
+	}
+	if got := decodeVoiceList(t, stdout); !reflect.DeepEqual(got, want) {
+		t.Errorf("merged voices = %v, want %v", got, want)
+	}
+}
+
+func TestSpeakListVoicesPartialFailure(t *testing.T) {
+	srv := &TTSServer{
+		Catalogs: map[string][]*riva.RivaSynthesisConfigResponse_Config{
+			"fid-a": {voiceConfig("en-US", "Chatterbox", "en-US.Male:1", "en-US.Female:2")},
+		},
+		CatalogErrors: map[string]error{"fid-b": status.Error(codes.Unavailable, "catalog offline")},
+	}
+	addr, stop, err := StartTTSServer(srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	stdout, stderr, code := runSpeakWithFunctionID(t, buildSpeak(t), addr, t.TempDir(),
+		"fid-a,fid-b", "--list-voices")
+	if code != exitOK {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", code, stderr)
+	}
+	want := map[string][]string{"en-US": {"Chatterbox.en-US.Male", "Chatterbox.en-US.Female"}}
+	if got := decodeVoiceList(t, stdout); !reflect.DeepEqual(got, want) {
+		t.Errorf("voices = %v, want %v", got, want)
+	}
+	if !strings.Contains(stderr, "function fid-b") || !strings.Contains(stderr, "endpoint unreachable") {
+		t.Errorf("stderr missing partial catalog failure:\n%s", stderr)
+	}
+}
+
+func TestSpeakListVoicesAllFail(t *testing.T) {
+	srv := &TTSServer{CatalogErrors: map[string]error{
+		"fid-a": status.Error(codes.Unavailable, "a offline"),
+		"fid-b": status.Error(codes.Unavailable, "b offline"),
+	}}
+	addr, stop, err := StartTTSServer(srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	stdout, stderr, code := runSpeakWithFunctionID(t, buildSpeak(t), addr, t.TempDir(),
+		"fid-a,fid-b", "--list-voices")
+	if code != exitUnavail {
+		t.Errorf("exit code = %d, want %d", code, exitUnavail)
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q, want empty", stdout)
+	}
+	for _, functionID := range []string{"fid-a", "fid-b"} {
+		if !strings.Contains(stderr, "function "+functionID) {
+			t.Errorf("stderr missing %s:\n%s", functionID, stderr)
+		}
+	}
+}
+
+func TestSpeakRoutesVoiceToFunctionID(t *testing.T) {
+	srv := &TTSServer{Catalogs: map[string][]*riva.RivaSynthesisConfigResponse_Config{
+		"fid-a": {voiceConfig("en-US", "Chatterbox-Multilingual", "en-US.Male:1")},
+		"fid-b": {voiceConfig("en-US", "Chatterbox-Multilingual", "en-US.Female:2")},
+	}}
+	addr, stop, err := StartTTSServer(srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	dir := t.TempDir()
+	out := filepath.Join(dir, "routed.wav")
+	_, stderr, code := runSpeakWithFunctionID(t, buildSpeak(t), addr, dir, "fid-a,fid-b",
+		"--voice", "Chatterbox-Multilingual.en-US.Female", "--text", "route this",
+		"--no-play", "--output", out)
+	if code != exitOK {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", code, stderr)
+	}
+	if want := []string{"fid-a", "fid-b"}; !reflect.DeepEqual(srv.ConfigRequests, want) {
+		t.Errorf("catalog function IDs = %v, want %v", srv.ConfigRequests, want)
+	}
+	if len(srv.Requests) != 1 {
+		t.Fatalf("server saw %d synthesis requests, want 1", len(srv.Requests))
+	}
+	if want := []string{"fid-b"}; !reflect.DeepEqual(srv.RequestFunctionIDs, want) {
+		t.Errorf("synthesis function IDs = %v, want %v", srv.RequestFunctionIDs, want)
+	}
+	if _, err := audio.Parse(out); err != nil {
+		t.Fatalf("routed output is not a valid WAV: %v", err)
+	}
+}
+
+func TestSpeakRejectsVoiceMissingFromAllCatalogs(t *testing.T) {
+	srv := &TTSServer{Catalogs: map[string][]*riva.RivaSynthesisConfigResponse_Config{
+		"fid-a": {voiceConfig("en-US", "Chatterbox-Multilingual", "en-US.Male:1")},
+		"fid-b": {voiceConfig("en-US", "Chatterbox-Multilingual", "en-US.Female:2")},
+	}}
+	addr, stop, err := StartTTSServer(srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	const voice = "Chatterbox-Multilingual.en-US.Other"
+	_, stderr, code := runSpeakWithFunctionID(t, buildSpeak(t), addr, t.TempDir(), "fid-a,fid-b",
+		"--voice", voice, "--text", "do not synthesize", "--no-play")
+	if code != exitRejected {
+		t.Errorf("exit code = %d, want %d", code, exitRejected)
+	}
+	want := "speak: voice \"" + voice + "\" is not offered by any configured TTS function ID\n"
+	if stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+	if len(srv.Requests) != 0 {
+		t.Errorf("server saw %d synthesis requests, want 0", len(srv.Requests))
+	}
+}
+
+func TestSpeakMultipleIDsDefaultVoiceUsesFirst(t *testing.T) {
+	srv := &TTSServer{Catalogs: map[string][]*riva.RivaSynthesisConfigResponse_Config{}}
+	addr, stop, err := StartTTSServer(srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	dir := t.TempDir()
+	out := filepath.Join(dir, "default.wav")
+	_, stderr, code := runSpeakWithFunctionID(t, buildSpeak(t), addr, dir, "fid-a,fid-b",
+		"--text", "use the default", "--no-play", "--output", out)
+	if code != exitOK {
+		t.Fatalf("exit code = %d, want 0\nstderr:\n%s", code, stderr)
+	}
+	if len(srv.ConfigRequests) != 0 {
+		t.Errorf("server saw %d catalog requests, want 0", len(srv.ConfigRequests))
+	}
+	if len(srv.Requests) != 1 {
+		t.Fatalf("server saw %d synthesis requests, want 1", len(srv.Requests))
+	}
+	if want := []string{"fid-a"}; !reflect.DeepEqual(srv.RequestFunctionIDs, want) {
+		t.Errorf("synthesis function IDs = %v, want %v", srv.RequestFunctionIDs, want)
+	}
+	if _, err := audio.Parse(out); err != nil {
+		t.Fatalf("default-voice output is not a valid WAV: %v", err)
 	}
 }
 
@@ -385,6 +609,62 @@ func TestSpeakSavesOnlyWhenAsked(t *testing.T) {
 	}
 	if !stderr_Contains(stderr.String(), saved) {
 		t.Errorf("no confirmation line for %s, got: %s", saved, stderr.String())
+	}
+}
+
+func TestSpeakReportsEveryPlaybackDiagnostic(t *testing.T) {
+	srv := &TTSServer{}
+	addr, stop, err := StartTTSServer(srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	playerDir := t.TempDir()
+	shPath, err := exec.LookPath("sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := "#!" + shPath + "\n" +
+		"echo 'connection to audio server failed' >&2\n" +
+		"echo 'default sink is unavailable' >&2\n" +
+		"exit 1\n"
+	if err := os.WriteFile(filepath.Join(playerDir, "paplay"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	speak := buildSpeak(t)
+	dir := t.TempDir()
+	saved := filepath.Join(dir, "saved.wav")
+	cmd := exec.Command(speak, "--plaintext",
+		"--voice", "Chatterbox-Multilingual.en-US.Male",
+		"--text", "report the playback failure", "--output", saved, "--player", "paplay", "--no-duck")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"NVCF_TTS_FUNCTION_ID=local-test-fid",
+		"NVCF_API_KEY=nvapi-local-test-key",
+		"NVCF_SERVER="+addr,
+		"NO_COLOR=1",
+		"PATH="+playerDir,
+	)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	err = cmd.Run()
+	exitErr, ok := err.(*exec.ExitError)
+	if !ok || exitErr.ExitCode() != exitError {
+		t.Fatalf("exit error = %v, want status %d\nstderr:\n%s", err, exitError, stderr.String())
+	}
+	if _, err := os.Stat(saved); err != nil {
+		t.Errorf("audio was not preserved after playback failed: %v", err)
+	}
+	for _, diagnostic := range []string{
+		"speak: playback failed: paplay:",
+		"speak: connection to audio server failed",
+		"speak: default sink is unavailable",
+	} {
+		if !strings.Contains(stderr.String(), diagnostic) {
+			t.Errorf("stderr missing %q:\n%s", diagnostic, stderr.String())
+		}
 	}
 }
 
