@@ -69,7 +69,7 @@ func renderHelp(t *ui.Theme) {
 		{"--punctuation", "", "Automatic punctuation (default: on)"},
 		{"--no-punctuation", "", "Turn punctuation off"},
 		{"--boosted-lm-words", "<w,...>", "Words/phrases to bias toward (repeatable)"},
-		{"--boosted-lm-score", "<float>", "Boost strength, 20-100 recommended (default: 4)"},
+		{"--boosted-lm-score", "<float>", "Boost strength, 0-20 recommended (default: 4)"},
 	})
 
 	printSection("TUNING (VAD)", [][3]string{
