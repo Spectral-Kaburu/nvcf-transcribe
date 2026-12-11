@@ -1,0 +1,10 @@
+advisors:
+  - name: Laguna XS
+    model: nvidia/poolside/laguna-xs-2.1:xhigh
+    tools:
+      - read
+      - glob
+      - grep
+      - web_search
+      - recall
+    instructions: Confirm the work done is to the users usual standards based off memory. Advice if agent is deviating.
