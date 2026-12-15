@@ -1,4 +1,4 @@
-BINARIES := transcribe speak boost
+BINARIES := transcribe speak boost groq-transcribe groq-speak
 PREFIX ?= $(HOME)/.local
 
 # Riva stubs are generated from the protos in the third_party/riva-proto submodule
