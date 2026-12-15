@@ -2,6 +2,8 @@
 /transcribe
 /speak
 /boost
+/groq-transcribe
+/groq-speak
 
 # Never commit credentials
 .env
